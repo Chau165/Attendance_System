@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Attendance Face Kiosk</title>
+    <style>
+        :root {
+            --bg: #f5f7f8;
+            --surface: #ffffff;
+            --text: #17201c;
+            --muted: #647067;
+            --line: #d7ddd8;
+            --accent: #16784d;
+            --accent-dark: #0f5d3a;
+            --danger: #b42318;
+            --warn: #a15c00;
+            --ok: #146c43;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Arial, Helvetica, sans-serif;
+            color: var(--text);
+            background: var(--bg);
+        }
+
+        header {
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            border-bottom: 1px solid var(--line);
+            background: var(--surface);
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        main {
+            display: grid;
+            grid-template-columns: minmax(0, 1.5fr) 380px;
+            gap: 20px;
+            width: min(1280px, calc(100% - 32px));
+            margin: 20px auto;
+        }
+
+        .camera-panel,
+        .side-panel {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .video-wrap {
+            position: relative;
+            aspect-ratio: 16 / 9;
+            background: #101512;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .scan-frame {
+            position: absolute;
+            inset: 12%;
+            border: 3px solid rgba(255, 255, 255, 0.9);
+            border-radius: 8px;
+            box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.18);
+            pointer-events: none;
+        }
+
+        .toolbar,
+        .side-content {
+            padding: 16px;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: end;
+            border-top: 1px solid var(--line);
+        }
+
+        label {
+            display: grid;
+            gap: 6px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        input,
+        select {
+            height: 38px;
+            min-width: 150px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            padding: 0 10px;
+            color: var(--text);
+            background: #fff;
+        }
+
+        button {
+            height: 38px;
+            border: 0;
+            border-radius: 6px;
+            padding: 0 14px;
+            font-weight: 700;
+            color: #fff;
+            background: var(--accent);
+            cursor: pointer;
+        }
+
+        button.secondary {
+            color: var(--text);
+            background: #e9eeea;
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.58;
+        }
+
+        .toggle-row {
+            height: 38px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text);
+            font-size: 14px;
+        }
+
+        .toggle-row input {
+            width: 18px;
+            min-width: 18px;
+            height: 18px;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--line);
+            font-weight: 700;
+        }
+
+        .dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: var(--muted);
+        }
+
+        .status.ok .dot {
+            background: var(--ok);
+        }
+
+        .status.warn .dot {
+            background: var(--warn);
+        }
+
+        .status.error .dot {
+            background: var(--danger);
+        }
+
+        .metric-list {
+            display: grid;
+            gap: 10px;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #edf0ed;
+            font-size: 14px;
+        }
+
+        .metric span:first-child {
+            color: var(--muted);
+        }
+
+        .metric span:last-child {
+            text-align: right;
+            font-weight: 700;
+        }
+
+        .message {
+            min-height: 52px;
+            margin-top: 16px;
+            padding: 12px;
+            border-radius: 6px;
+            background: #eef5f0;
+            color: var(--accent-dark);
+            line-height: 1.45;
+        }
+
+        canvas {
+            display: none;
+        }
+
+        @media (max-width: 900px) {
+            header {
+                padding: 0 16px;
+            }
+
+            main {
+                grid-template-columns: 1fr;
+                width: calc(100% - 20px);
+                margin: 10px auto;
+            }
+
+            .toolbar {
+                align-items: stretch;
+            }
+
+            label,
+            input,
+            select,
+            button {
+                width: 100%;
+            }
+
+            .side-panel {
+                order: -1;
+            }
+        }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Attendance Face Kiosk</h1>
+    <div id="clock"></div>
+</header>
+
+<main>
+    <section class="camera-panel">
+        <div class="video-wrap">
+            <video id="video" autoplay playsinline muted></video>
+            <div class="scan-frame"></div>
+        </div>
+        <div class="toolbar">
+            <label>
+                Device ID
+                <input id="deviceId" value="LAPTOP-KIOSK-01" autocomplete="off">
+            </label>
+            <label>
+                Mode
+                <select id="action">
+                    <option value="CHECK_IN">Check in</option>
+                    <option value="CHECK_OUT">Check out</option>
+                    <option value="AUTO">Auto</option>
+                </select>
+            </label>
+            <label class="toggle-row">
+                <input id="continuous" type="checkbox">
+                Continuous
+            </label>
+            <button id="startBtn">Start scan</button>
+            <button id="stopBtn" class="secondary" disabled>Stop</button>
+        </div>
+    </section>
+
+    <aside class="side-panel">
+        <div id="status" class="status">
+            <span class="dot"></span>
+            <span id="statusText">Idle</span>
+        </div>
+        <div class="side-content">
+            <div class="metric-list">
+                <div class="metric"><span>Employee</span><span id="employee">-</span></div>
+                <div class="metric"><span>Action</span><span id="lastAction">-</span></div>
+                <div class="metric"><span>Similarity</span><span id="similarity">-</span></div>
+                <div class="metric"><span>Shift</span><span id="shift">-</span></div>
+                <div class="metric"><span>Check in</span><span id="checkIn">-</span></div>
+                <div class="metric"><span>Check out</span><span id="checkOut">-</span></div>
+                <div class="metric"><span>Late</span><span id="late">-</span></div>
+                <div class="metric"><span>Early leave</span><span id="early">-</span></div>
+                <div class="metric"><span>Penalty</span><span id="penalty">-</span></div>
+                <div class="metric"><span>Net salary</span><span id="netSalary">-</span></div>
+            </div>
+            <div id="message" class="message">Camera is not running.</div>
+        </div>
+    </aside>
+</main>
+
+<canvas id="canvas"></canvas>
+
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const scanFrame = document.querySelector('.scan-frame');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const statusBox = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+    const message = document.getElementById('message');
+    const clock = document.getElementById('clock');
+    const fields = {
+        employee: document.getElementById('employee'),
+        lastAction: document.getElementById('lastAction'),
+        similarity: document.getElementById('similarity'),
+        shift: document.getElementById('shift'),
+        checkIn: document.getElementById('checkIn'),
+        checkOut: document.getElementById('checkOut'),
+        late: document.getElementById('late'),
+        early: document.getElementById('early'),
+        penalty: document.getElementById('penalty'),
+        netSalary: document.getElementById('netSalary')
+    };
+
+    const SCAN_INTERVAL_MS = 2200;
+    const SCAN_REQUEST_TIMEOUT_MS = 30000;
+    const SUCCESS_COOLDOWN_MS = 5000;
+    const VIDEO_READY_TIMEOUT_MS = 8000;
+    const MAX_CAPTURE_LONG_SIDE = 1400;
+    const MIN_FOCUS_LONG_SIDE = 960;
+    const JPEG_QUALITY = 0.94;
+
+    let stream = null;
+    let scanTimer = null;
+    let inFlight = false;
+    let lastSuccessAt = 0;
+    let scanAttempt = 0;
+    let scanToken = 0;
+
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    function updateClock() {
+        clock.textContent = new Intl.DateTimeFormat('vi-VN', {
+            dateStyle: 'medium',
+            timeStyle: 'medium'
+        }).format(new Date());
+    }
+
+    startBtn.addEventListener('click', start);
+    stopBtn.addEventListener('click', () => stop());
+
+    async function start() {
+        stop({ silent: true });
+        scanToken += 1;
+        const token = scanToken;
+        scanAttempt = 0;
+        lastSuccessAt = 0;
+        startBtn.disabled = true;
+        stopBtn.disabled = true;
+        resetResult();
+        setStatus('warn', 'Opening camera');
+        message.textContent = 'Opening camera...';
+
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
+                    frameRate: { ideal: 15, max: 30 },
+                    facingMode: 'user'
+                },
+                audio: false
+            });
+            video.srcObject = stream;
+            const playPromise = video.play();
+            await waitForVideoReady(token);
+            await playPromise;
+            await delay(450);
+
+            if (token !== scanToken || !stream) {
+                return;
+            }
+
+            setStatus('warn', 'Scanning');
+            message.textContent = 'Camera ready. Looking for a registered face.';
+            stopBtn.disabled = false;
+            scanTimer = setInterval(captureAndSend, SCAN_INTERVAL_MS);
+            captureAndSend();
+        } catch (error) {
+            cleanupStream();
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            setStatus('error', 'Camera blocked');
+            message.textContent = error.message || 'Cannot open camera.';
+        }
+    }
+
+    function stop(options = {}) {
+        scanToken += options.silent ? 0 : 1;
+        if (scanTimer) {
+            clearInterval(scanTimer);
+            scanTimer = null;
+        }
+        cleanupStream();
+        inFlight = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        if (!options.silent && !options.preserveStatus) {
+            setStatus('warn', 'Stopped');
+            message.textContent = 'Camera is not running.';
+        }
+    }
+
+    async function captureAndSend() {
+        const token = scanToken;
+        if (!stream || inFlight) {
+            return;
+        }
+        if (!isVideoReady()) {
+            setStatus('warn', 'Waiting camera');
+            message.textContent = 'Waiting for a clear camera frame...';
+            return;
+        }
+        if (Date.now() - lastSuccessAt < SUCCESS_COOLDOWN_MS) {
+            return;
+        }
+
+        inFlight = true;
+        scanAttempt += 1;
+        try {
+            setStatus('warn', 'Scanning');
+            message.textContent = `Scanning frame ${scanAttempt}...`;
+
+            let data;
+            try {
+                data = await sendScan('focus', token);
+            } catch (error) {
+                if (!shouldRetryWithFullFrame(error) || token !== scanToken) {
+                    throw error;
+                }
+                message.textContent = 'Trying a wider camera frame...';
+                data = await sendScan('full', token);
+            }
+
+            if (token !== scanToken) {
+                return;
+            }
+
+            renderResult(data);
+            setStatus(data.action === 'NO_SHIFT' ? 'warn' : 'ok', data.action || 'Matched');
+            message.textContent = data.message || 'Attendance recorded.';
+            lastSuccessAt = Date.now();
+
+            if (!document.getElementById('continuous').checked
+                && ['CHECK_IN', 'CHECK_OUT', 'NO_SHIFT'].includes(data.action)) {
+                stop({ preserveStatus: true });
+            }
+        } catch (error) {
+            if (token === scanToken) {
+                setStatus('warn', 'Scanning');
+                message.textContent = scanErrorMessage(error);
+            }
+        } finally {
+            if (token === scanToken) {
+                inFlight = false;
+            }
+        }
+    }
+
+    async function sendScan(mode, token) {
+        const blob = await captureFrameBlob(mode);
+        if (token !== scanToken) {
+            throw new Error('Scan stopped.');
+        }
+
+        const form = new FormData();
+        form.append('file', blob, `camera-${mode}-frame.jpg`);
+        form.append('deviceId', document.getElementById('deviceId').value || 'LAPTOP-KIOSK-01');
+        form.append('action', document.getElementById('action').value);
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), SCAN_REQUEST_TIMEOUT_MS);
+        try {
+            const response = await fetch('/api/attendance/face-scan', {
+                method: 'POST',
+                body: form,
+                signal: controller.signal
+            });
+            const data = await readResponseBody(response);
+            if (!response.ok) {
+                const error = new Error(errorMessageFromBody(data) || `Scan failed (${response.status}).`);
+                error.status = response.status;
+                throw error;
+            }
+            return data;
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                throw new Error('Scan timed out. Check that the Python face-service is responding on port 8000.');
+            }
+            throw error;
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+
+    async function captureFrameBlob(mode) {
+        const frame = await getBestCameraFrame();
+        try {
+            const crop = mode === 'full'
+                ? fullSourceRect(frame.width, frame.height)
+                : focusSourceRect(frame.width, frame.height);
+            return await drawFrameToBlob(frame.image, crop, mode);
+        } finally {
+            frame.release();
+        }
+    }
+
+    async function getBestCameraFrame() {
+        const track = stream && stream.getVideoTracks()[0];
+        if (typeof ImageCapture !== 'undefined' && track && track.readyState === 'live') {
+            try {
+                const capture = new ImageCapture(track);
+                const bitmap = await capture.grabFrame();
+                return {
+                    image: bitmap,
+                    width: bitmap.width,
+                    height: bitmap.height,
+                    release: () => {
+                        if (typeof bitmap.close === 'function') {
+                            bitmap.close();
+                        }
+                    }
+                };
+            } catch (ignored) {
+                // Some browsers expose ImageCapture but cannot grab webcam frames.
+            }
+        }
+
+        return {
+            image: video,
+            width: video.videoWidth,
+            height: video.videoHeight,
+            release: () => {}
+        };
+    }
+
+    function fullSourceRect(width, height) {
+        return { x: 0, y: 0, width, height };
+    }
+
+    function focusSourceRect(sourceWidth, sourceHeight) {
+        const visible = visibleSourceRect(sourceWidth, sourceHeight);
+        const videoRect = video.getBoundingClientRect();
+        const frameRect = scanFrame ? scanFrame.getBoundingClientRect() : null;
+        if (!videoRect.width || !videoRect.height || !frameRect) {
+            return centerSourceRect(sourceWidth, sourceHeight);
+        }
+
+        const padding = 0.04;
+        const left = clamp((frameRect.left - videoRect.left) / videoRect.width - padding, 0, 1);
+        const top = clamp((frameRect.top - videoRect.top) / videoRect.height - padding, 0, 1);
+        const right = clamp((frameRect.right - videoRect.left) / videoRect.width + padding, 0, 1);
+        const bottom = clamp((frameRect.bottom - videoRect.top) / videoRect.height + padding, 0, 1);
+
+        if (right - left < 0.25 || bottom - top < 0.25) {
+            return centerSourceRect(sourceWidth, sourceHeight);
+        }
+
+        return normalizeSourceRect({
+            x: visible.x + visible.width * left,
+            y: visible.y + visible.height * top,
+            width: visible.width * (right - left),
+            height: visible.height * (bottom - top)
+        }, sourceWidth, sourceHeight);
+    }
+
+    function visibleSourceRect(sourceWidth, sourceHeight) {
+        const videoRect = video.getBoundingClientRect();
+        const displayAspect = videoRect.width / videoRect.height;
+        const sourceAspect = sourceWidth / sourceHeight;
+
+        if (!isFinite(displayAspect) || displayAspect <= 0) {
+            return fullSourceRect(sourceWidth, sourceHeight);
+        }
+
+        if (sourceAspect > displayAspect) {
+            const width = sourceHeight * displayAspect;
+            return {
+                x: (sourceWidth - width) / 2,
+                y: 0,
+                width,
+                height: sourceHeight
+            };
+        }
+
+        const height = sourceWidth / displayAspect;
+        return {
+            x: 0,
+            y: (sourceHeight - height) / 2,
+            width: sourceWidth,
+            height
+        };
+    }
+
+    function centerSourceRect(sourceWidth, sourceHeight) {
+        const width = sourceWidth * 0.78;
+        const height = sourceHeight * 0.78;
+        return normalizeSourceRect({
+            x: (sourceWidth - width) / 2,
+            y: (sourceHeight - height) / 2,
+            width,
+            height
+        }, sourceWidth, sourceHeight);
+    }
+
+    function normalizeSourceRect(rect, sourceWidth, sourceHeight) {
+        const x = clamp(Math.round(rect.x), 0, sourceWidth - 1);
+        const y = clamp(Math.round(rect.y), 0, sourceHeight - 1);
+        const width = clamp(Math.round(rect.width), 1, sourceWidth - x);
+        const height = clamp(Math.round(rect.height), 1, sourceHeight - y);
+        return { x, y, width, height };
+    }
+
+    async function drawFrameToBlob(source, crop, mode) {
+        const cropLongSide = Math.max(crop.width, crop.height);
+        const targetLongSide = mode === 'focus'
+            ? Math.min(MAX_CAPTURE_LONG_SIDE, Math.max(MIN_FOCUS_LONG_SIDE, cropLongSide))
+            : Math.min(MAX_CAPTURE_LONG_SIDE, cropLongSide);
+        const scale = targetLongSide / cropLongSide;
+        canvas.width = Math.max(1, Math.round(crop.width * scale));
+        canvas.height = Math.max(1, Math.round(crop.height * scale));
+
+        const context = canvas.getContext('2d');
+        context.save();
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.filter = 'brightness(1.08) contrast(1.08) saturate(0.96)';
+        context.drawImage(
+            source,
+            crop.x,
+            crop.y,
+            crop.width,
+            crop.height,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+        context.restore();
+
+        return new Promise((resolve, reject) => {
+            canvas.toBlob(blob => {
+                if (!blob) {
+                    reject(new Error('Cannot capture camera frame.'));
+                    return;
+                }
+                resolve(blob);
+            }, 'image/jpeg', JPEG_QUALITY);
+        });
+    }
+
+    async function readResponseBody(response) {
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            return response.json();
+        }
+        const text = await response.text();
+        return { message: text };
+    }
+
+    function shouldRetryWithFullFrame(error) {
+        const text = (error && error.message ? error.message : '').toLowerCase();
+        return text.includes('khuon mat')
+            || text.includes('khuôn mặt')
+            || text.includes('registered face')
+            || text.includes('matching face')
+            || text.includes('scan failed');
+    }
+
+    function errorMessageFromBody(data) {
+        if (!data) {
+            return null;
+        }
+        return data.message || data.detail || data.error || null;
+    }
+
+    function scanErrorMessage(error) {
+        const text = error && error.message ? error.message : 'No matching face yet.';
+        if (text.includes('Khong ket noi duoc Python Face Service')) {
+            return `${text}. Start the Python face-service on port 8000, then scan again.`;
+        }
+        return text;
+    }
+
+    function waitForVideoReady(token) {
+        if (isVideoReady()) {
+            return Promise.resolve();
+        }
+
+        return new Promise((resolve, reject) => {
+            const startedAt = Date.now();
+            let timer = null;
+            const events = ['loadedmetadata', 'canplay', 'playing', 'resize'];
+
+            const cleanup = () => {
+                if (timer) {
+                    clearInterval(timer);
+                }
+                events.forEach(eventName => video.removeEventListener(eventName, check));
+            };
+
+            const check = () => {
+                if (token !== scanToken) {
+                    cleanup();
+                    reject(new Error('Camera scan was stopped.'));
+                    return;
+                }
+                if (isVideoReady()) {
+                    cleanup();
+                    resolve();
+                    return;
+                }
+                if (Date.now() - startedAt > VIDEO_READY_TIMEOUT_MS) {
+                    cleanup();
+                    reject(new Error('Camera opened but no video frame is available.'));
+                }
+            };
+
+            events.forEach(eventName => video.addEventListener(eventName, check));
+            timer = setInterval(check, 120);
+            check();
+        });
+    }
+
+    function isVideoReady() {
+        return Boolean(stream)
+            && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+            && video.videoWidth > 0
+            && video.videoHeight > 0;
+    }
+
+    function cleanupStream() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+        video.srcObject = null;
+    }
+
+    function resetResult() {
+        Object.values(fields).forEach(field => {
+            field.textContent = '-';
+        });
+    }
+
+    function delay(milliseconds) {
+        return new Promise(resolve => setTimeout(resolve, milliseconds));
+    }
+
+    function clamp(value, min, max) {
+        return Math.min(Math.max(value, min), max);
+    }
+
+    function renderResult(data) {
+        fields.employee.textContent = data.fullName
+            ? `${data.employeeCode || data.employeeId} - ${data.fullName}`
+            : '-';
+        fields.lastAction.textContent = data.action || '-';
+        fields.similarity.textContent = typeof data.similarityScore === 'number'
+            ? data.similarityScore.toFixed(4)
+            : '-';
+        fields.shift.textContent = data.shiftName || '-';
+        fields.checkIn.textContent = formatDate(data.checkInTime);
+        fields.checkOut.textContent = formatDate(data.checkOutTime);
+        fields.late.textContent = data.lateMinutes == null ? '-' : `${data.lateMinutes} min`;
+        fields.early.textContent = data.earlyLeaveMinutes == null ? '-' : `${data.earlyLeaveMinutes} min`;
+        fields.penalty.textContent = formatMoney(data.totalPenalty);
+        fields.netSalary.textContent = formatMoney(data.netSalary);
+    }
+
+    function setStatus(kind, text) {
+        statusBox.className = `status ${kind}`;
+        statusText.textContent = text;
+    }
+
+    function formatDate(value) {
+        if (!value) {
+            return '-';
+        }
+        return new Intl.DateTimeFormat('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            day: '2-digit',
+            month: '2-digit'
+        }).format(new Date(value));
+    }
+
+    function formatMoney(value) {
+        if (value == null) {
+            return '-';
+        }
+        return new Intl.NumberFormat('vi-VN', {
+            style: 'currency',
+            currency: 'VND',
+            maximumFractionDigits: 0
+        }).format(value);
+    }
+</script>
+</body>
+</html>
